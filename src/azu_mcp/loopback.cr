@@ -20,7 +20,8 @@ module AzuMCP
         socket.write_timeout = socket.read_timeout = DEADLINE
         request.to_io(socket)
         socket.flush
-        HTTP::Client::Response.from_io(socket, ignore_body: method == "HEAD") do |response|
+        HTTP::Client::Response.from_io?(socket, ignore_body: method == "HEAD") do |response|
+          next unless response # closed without an answer
           text, truncated = read(response.body_io?, socket, deadline, own ? MAX_OWN : MAX_ANSWER)
           reply = Reply.new(response.status_code, response.headers, text, truncated, response.headers["X-Request-ID"]? || request_id)
         end

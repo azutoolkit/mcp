@@ -274,25 +274,28 @@ describe AzuMCP::DevApp do
     end
   end
 
-  it "sends a request once when the connection breaks" do
-    server = TCPServer.new("127.0.0.1", 0)
-    accepted = 0
-    spawn do
-      while client = server.accept?
-        accepted += 1
-        client.gets
-        client.close
+  # Closed with the request unread is a reset, closed after reading it an end without an answer.
+  {"reset" => false, "closed" => true}.each do |ending, read_first|
+    it "sends a request once when the connection is #{ending} without an answer" do
+      server = TCPServer.new("127.0.0.1", 0)
+      accepted = 0
+      spawn do
+        while client = server.accept?
+          accepted += 1
+          read_first ? HTTP::Request.from_io(client).as?(HTTP::Request).try(&.body.try(&.gets_to_end)) : client.read_byte
+          client.close
+        end
       end
-    end
-    fixture do |config, root|
-      file = File.join(root, "config.yml")
-      File.write(file, "state_dir: #{config.state_dir}\nworkspaces:\n  app: {root: #{config.workspace("app").root}, trusted: true, app: {url: 'http://127.0.0.1:#{server.local_address.port}', call: true, writes: true}}\n")
-      configured = AzuMCP::Config.load(file)
-      expect_raises(ArgumentError, /broke off/) do
-        AzuMCP::DevApp.new(configured, AzuMCP::TelemetryBroker.new(configured)).call("app", "POST", "/posts", "{}", "application/json")
+      fixture do |config, root|
+        file = File.join(root, "config.yml")
+        File.write(file, "state_dir: #{config.state_dir}\nworkspaces:\n  app: {root: #{config.workspace("app").root}, trusted: true, app: {url: 'http://127.0.0.1:#{server.local_address.port}', call: true, writes: true}}\n")
+        configured = AzuMCP::Config.load(file)
+        expect_raises(ArgumentError, /broke off.*look before you repeat it/) do
+          AzuMCP::DevApp.new(configured, AzuMCP::TelemetryBroker.new(configured)).call("app", "POST", "/posts", "{}", "application/json")
+        end
       end
+      accepted.should eq(1)
+      server.close
     end
-    accepted.should eq(1)
-    server.close
   end
 end
