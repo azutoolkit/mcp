@@ -23,6 +23,8 @@ python3 scripts/check_docs.py
 - Verified compiler context/definition results on Crystal 1.22.1 and method completion with Crystalline 0.20 on a small fixture.
 - Added separate focused CQL and JoobQ tests for reviewed migration state and exact-member replay.
 
+- Drove the five tools for the running app over stdio against an Azu app with SQLite: a trace found by the request ID of a call, a masked secret column, a refused `DELETE`, and a refusal for each tool that was off.
+
 ## Remaining release gates
 
 Do not infer coverage beyond recorded evidence. GUI workflows in VS Code and Claude Code, production infrastructure, and real organizational credentials require their own checks. Native Linux/macOS builds and the compiler matrix are covered by hosted CI; check the reviewed commit’s status before merging. Incomplete or macro-heavy programs can return unavailable semantic results. Optional providers remain unavailable unless configured.

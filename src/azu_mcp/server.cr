@@ -9,6 +9,7 @@ module AzuMCP
     @tools : ToolRegistry
     @cli : CLIAdapter
     @inspector : ApplicationInspector
+    @app : DevApp
 
     def initialize(@config : Config)
       @catalog = Catalog.new(config)
@@ -18,6 +19,7 @@ module AzuMCP
       @semantics = SemanticBroker.new(config)
       @cli = CLIAdapter.new(config)
       @inspector = ApplicationInspector.new(config, @telemetry, @cli)
+      @app = DevApp.new(config, @telemetry)
       capabilities = MCP::Protocol::ServerCapabilities.new.with_tools.with_resources.with_prompts
       @protocol = MCP::Server::Server.new(MCP::Protocol::Implementation.new("azu-toolkit", VERSION), MCP::Server::ServerOptions.new(capabilities))
       @tools = ToolRegistry.new(@protocol)
@@ -32,6 +34,7 @@ module AzuMCP
       register_development_tools
       register_operation_tools
       register_inspection_tools
+      register_app_tools
     end
 
     private def register_knowledge_tools
@@ -107,10 +110,39 @@ module AzuMCP
       end
     end
 
+    # What the running development app says and does, asked at the address of the workspace's `app`.
+    private def register_app_tools
+      workspace = {"workspace" => "string"}
+      @tools.register("azu_traces_list", "List what recent requests and jobs of the running development app did, newest first. Filter by route (part of a path or endpoint), status (404, 5xx or failed), min_ms or request_id.",
+        workspace.merge({"route" => "string", "status" => "string", "min_ms" => "integer", "request_id" => "string", "limit" => "integer"}), ["workspace"], read_only: true) do |a|
+        @app.traces(a["workspace"].as_s, text(a, "route"), text(a, "status"), number(a, "min_ms", 0), text(a, "request_id"), number(a, "limit", DevApp::TRACES_LIMIT))
+      end
+      @tools.register("azu_trace_get", "Read one trace with its operations in order: statements without values, cache, Redis, mail, model and HTTP calls, with their times.",
+        workspace.merge({"id" => "string"}), %w(workspace id), read_only: true) { |a| @app.trace(a["workspace"].as_s, a["id"].as_s) }
+      @tools.register("azu_catalog", "Read what the running development app declares: endpoints with fields and access rule, channels, tables, jobs, runs, mailers and tools. Narrow it with section or query.",
+        workspace.merge({"section" => "string", "query" => "string"}), ["workspace"], read_only: true) { |a| @app.catalog(a["workspace"].as_s, text(a, "section"), text(a, "query")) }
+      @tools.register("azu_data_query", "Run one SELECT on the development database through the app's SQL box, always rolled back. Off until the user's configuration turns it on. mode: run, validate, explain or explain_analyze.",
+        workspace.merge({"sql" => "string", "mode" => "string", "limit" => "integer"}), %w(workspace sql), read_only: true) do |a|
+        @app.data_query(a["workspace"].as_s, a["sql"].as_s, text(a, "mode") || "run", number(a, "limit", DevApp::ROWS_LIMIT))
+      end
+      @tools.register("azu_endpoint_call", "Send one request to the running development app. Off until the user's configuration turns it on; GET and HEAD only unless it allows writes. Redirects are not followed.",
+        workspace.merge({"method" => "string", "path" => "string", "body" => "string", "content_type" => "string"}), %w(workspace path), destructive: true) do |a|
+        @app.call(a["workspace"].as_s, text(a, "method") || "GET", a["path"].as_s, text(a, "body"), text(a, "content_type") || "application/json")
+      end
+    end
+
+    private def text(args : Hash(String, JSON::Any), key : String) : String?
+      args[key]?.try(&.as_s)
+    end
+
+    private def number(args : Hash(String, JSON::Any), key : String, default : Int32) : Int32
+      args[key]?.try(&.as_i) || default
+    end
+
     private def capabilities(id : String) : JSON::Any
       w = @config.workspace(id)
       AzuMCP.json({repositories: @catalog.list(id), trusted: w.trusted, semantics: w.crystalline ? "configured; compatibility must be validated" : "unavailable",
-                   telemetry: w.snapshot ? "configured" : "unavailable", mutations: "separate human approval", production_enabled: @config.production_enabled})
+                   telemetry: w.snapshot ? "configured" : "unavailable", development_app: @app.capabilities(id), mutations: "separate human approval", production_enabled: @config.production_enabled})
     end
 
     private def strings(args, key)
