@@ -79,7 +79,7 @@ module AzuMCP
       end
     end
 
-    private def normalize_sql(text : String) : String
+    def normalize_sql(text : String) : String
       normalized = text.gsub(/(\$[A-Za-z_]\w*\$|\$\$).*?\1/m, "?")
         .gsub(/'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"/, "?")
         .gsub(/--[^\n]*|\/\*.*?\*\//m, " ")

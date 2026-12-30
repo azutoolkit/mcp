@@ -10,6 +10,8 @@ flowchart TD
   Server --> Inspector[ApplicationInspector: provider selection]
   Inspector --> CLI[CLIAdapter: trusted application calls]
   Inspector --> Telemetry[Read-only snapshot broker]
+  Server --> DevApp[DevApp: traces, catalog, query, call]
+  DevApp --> Loopback[One HTTP request to the app on this machine]
   Server --> Operations[Plans, policy and operation journal]
   Operations --> Local[Bounded process runner]
   Operations --> SSH[Restricted SSH runner]
@@ -28,6 +30,13 @@ fallback. Untrusted and production workspaces use passive inspection only.
 Worker data does not imply that a queue provider is available. These boundaries
 keep protocol details out of inspection policy without adding a generic plugin
 framework or dependency-injection container.
+
+`DevApp` asks the running development app. `App` (configuration) accepts a
+loopback address only, and `Loopback` opens a socket per request, follows no
+redirect, never repeats a request and stops at a size and a deadline. Results are
+built from an allowlist of fields. `azu_data_query` and `azu_endpoint_call` check
+their switch, the environment and trust before anything is sent; the app then
+checks the statement itself.
 
 The protocol dependency is pinned to `spider-gazelle/mcp.cr` revision `d6ca3e5a3ad37e394af7cf91a2c0717f73cd232f`. The adapter repairs its tools-list constructor/cursor spelling, normalizes omitted optional params, and replaces the stdio transport with bounded framing and serialized writes. Protocol support is negotiated; newer clients may agree on the SDK's supported `2025-06-18` revision.
 

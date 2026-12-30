@@ -52,5 +52,11 @@ if __name__ == '__main__':
         assert c.call('tools/call',{'name':'azu_source_read','arguments':args})['isError']
     assert c.call('tools/call',{'name':'azu_workspace_inspect','arguments':{'workspace':workspace,'approved':True}})['isError']
     c.tool('azu_runtime_snapshot',workspace=workspace)
+    # The fixture has no running app: reading it is unavailable, and what acts on it is off until a person turns it on.
+    for name,args in [('azu_traces_list',{}),('azu_trace_get',{'id':'1'}),('azu_catalog',{})]:
+        assert c.tool(name,workspace=workspace,**args)['status'] == 'unavailable'
+    for name,args in [('azu_data_query',{'sql':'SELECT 1'}),('azu_endpoint_call',{'path':'/'})]:
+        refused = c.call('tools/call',{'name':name,'arguments':{'workspace':workspace,**args}})
+        assert refused['isError'] and 'is off' in refused['content'][0]['text'], refused
     c.close()
-    print('Protocol discovery, prompts/resources, indexing, citations, exclusion and argument-boundary checks passed')
+    print('Protocol discovery, prompts/resources, indexing, citations, exclusion, argument-boundary and app-tool refusal checks passed')

@@ -49,6 +49,8 @@ Example requests:
 >
 > Preview a live Product scaffold, show conflicts, then build it after approval.
 >
+> Call `/products` on the running app and show which statements it ran.
+>
 > Find evidence for slow requests and repeated SQL in the retained telemetry.
 
 `echo`, `flux`, `dashforge`, `duo`, `topia`, `joobqui`, and `authority` are not supported integrations. They may appear in dependency metadata, but are not indexed as dedicated toolkit repositories.

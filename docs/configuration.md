@@ -14,6 +14,9 @@ workspaces:
     # Optional; completion needs a tested Crystalline executable.
     crystalline: /absolute/path/to/crystalline
     snapshot: /absolute/private/path/store/snapshot.json
+    # Optional; the running development app, for its traces and catalog.
+    app:
+      url: http://127.0.0.1:4000
     # Reference checkouts when an installed source is unavailable.
     repositories:
       azu: /absolute/path/to/azu
@@ -22,6 +25,21 @@ workspaces:
 ```
 
 Untrusted workspaces support manifest inspection and source/documentation tools. Trust enables compiler macros, tests, CLI adapters, and application initializers. Trust is an execution decision, not a sandbox: all run with your OS account's permissions. Use a separate account/container for untrusted applications.
+
+## The running app
+
+`app` says where the workspace's development app answers. An unknown key under it is an error.
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `url` | required | `http://`, a loopback host (`127.0.0.1`, `localhost`, `[::1]`) and the app's port. Nothing else is accepted |
+| `dashboard` | `/dev-dashboard` | Where the app mounts `Azu::Handler::DevDashboard` |
+| `query` | `false` | `azu_data_query` may read rows of the development database |
+| `call` | `false` | `azu_endpoint_call` may send `GET` and `HEAD` to the app |
+| `writes` | `false` | With `call`, it may also send `POST`, `PUT`, `PATCH` and `DELETE` |
+| `headers` | none | Sent with each `azu_endpoint_call`, for example `Authorization: Bearer DEVELOPMENT_TOKEN`. A model never sees them |
+
+With only `url`, the client can read traces and the catalog. Turn the others on only when the model behind your client may see what your development database holds and change it: a query or an answer can contain anything that is in there. They also need `trusted: true` and `environment: development`. A tool that is off is listed and refuses, naming the key a person has to set.
 
 The state directory is private and contains the SQLite knowledge index and reviewed operation records, including generated source. It must not be committed or shared. Configure a separate state directory per OS identity; restrict backups and retention accordingly.
 

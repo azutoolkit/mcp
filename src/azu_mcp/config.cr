@@ -13,6 +13,61 @@ module AzuMCP
     JSON.parse(value.to_json)
   end
 
+  # Where the development app of a workspace answers, and which of the tools that act on it are on. An unknown key is an
+  # error: a misspelt one must not look like a setting.
+  class App
+    include YAML::Serializable
+    include YAML::Serializable::Strict
+    getter url : String
+    # Where the app mounts Azu::Handler::DevDashboard.
+    getter dashboard : String = "/dev-dashboard"
+    # azu_data_query may read rows.
+    getter query : Bool = false
+    # azu_endpoint_call may send GET and HEAD; with `writes`, the other methods too.
+    getter call : Bool = false
+    getter writes : Bool = false
+    # Sent with each azu_endpoint_call, such as a development token: a model never sees them.
+    getter headers : Hash(String, String) = {} of String => String
+
+    # What decides where a request goes, whom it seems to come from or what it is.
+    RESERVED = /\A(?:host|connection|content-.*|transfer-encoding|upgrade|te|trailer|expect|x-http-method-override|x-forwarded-.*|forwarded|x-requested-with|x-request-id)\z/i
+
+    # Reads it as an App rather than as an `App?`, whose error would not name the wrong key.
+    module Reader
+      def self.from_yaml(context : YAML::ParseContext, node : YAML::Nodes::Node) : App
+        App.new(context, node)
+      end
+    end
+
+    def uri : URI
+      URI.parse(url)
+    end
+
+    def host : String
+      uri.hostname || ""
+    end
+
+    def port : Int32
+      uri.port || 80
+    end
+
+    def authority : String
+      "#{uri.host}:#{port}"
+    end
+
+    def validate! : Nil
+      plain = uri.path.in?("", "/") && !uri.user && !uri.query && !uri.fragment
+      loopback = host == "localhost" || host == "::1" || host.matches?(/\A127(?:\.\d{1,3}){3}\z/)
+      raise ArgumentError.new("The app's url is http://, a loopback host and a port") unless uri.scheme == "http" && loopback && plain
+      raise ArgumentError.new("The app's dashboard is a path such as /dev-dashboard") unless dashboard.matches?(/\A(?:\/[\w-]+)+\z/)
+      raise ArgumentError.new("The app's writes need call: true") if writes && !call
+      headers.each do |name, value|
+        raise ArgumentError.new("The app's header #{name.inspect} cannot be set") if name.matches?(RESERVED) || !name.matches?(/\A[A-Za-z0-9-]+\z/)
+        raise ArgumentError.new("The app's header #{name} has an invalid value") unless value.matches?(/\A[ -~]*\z/)
+      end
+    end
+  end
+
   class Workspace
     include YAML::Serializable
     getter root : String
@@ -20,6 +75,8 @@ module AzuMCP
     getter environment : String = "development"
     getter repositories : Hash(String, String) = {} of String => String
     getter snapshot : String? = nil
+    @[YAML::Field(converter: AzuMCP::App::Reader)]
+    getter app : App? = nil
     getter crystalline : String? = nil
     getter azu : String = "azu"
     getter crystal : String = "crystal"
@@ -70,6 +127,7 @@ module AzuMCP
         raise ArgumentError.new("Invalid workspace id") unless name.matches?(/\A[\w-]{1,64}\z/)
         raise ArgumentError.new("Workspace root must be absolute") unless Path[workspace.root].absolute?
         workspace.canonical
+        workspace.app.try(&.validate!)
         workspace.repositories.each_key do |repo|
           raise ArgumentError.new("Unsupported repository: #{repo}") unless REPOSITORIES.includes?(repo)
         end
